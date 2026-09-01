@@ -216,3 +216,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Python virtual environment
+backend/venv/
+
+# Environment variables
+.env
+backend/.env
