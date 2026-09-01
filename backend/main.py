@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from schemas import ClaimRequest
 
 app = FastAPI(
     title="ClaimCheck API",
@@ -18,4 +19,12 @@ def root():
 def health_check():
     return {
         "status": "healthy"
+    }
+
+
+@app.post("/verify")
+def verify_claim(request: ClaimRequest):
+    return {
+        "claim": request.claim,
+        "message": "Claim received successfully"
     }
