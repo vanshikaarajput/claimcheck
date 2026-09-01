@@ -1,5 +1,6 @@
 from fastapi import FastAPI
-from schemas import ClaimRequest
+from schemas import ClaimRequest, ClaimResponse
+from evidence import Evidence
 
 app = FastAPI(
     title="ClaimCheck API",
@@ -22,9 +23,19 @@ def health_check():
     }
 
 
-@app.post("/verify")
+@app.post("/verify", response_model=ClaimResponse)
 def verify_claim(request: ClaimRequest):
-    return {
-        "claim": request.claim,
-        "message": "Claim received successfully"
-    }
+
+    sample_evidence = Evidence(
+        source="Demo Source",
+        title="Demo Evidence",
+        url="https://example.com",
+        content="This is placeholder evidence. Real sources will be connected later.",
+        published_date=None
+    )
+
+    return ClaimResponse(
+        claim=request.claim,
+        evidence=[sample_evidence],
+        verdict="INSUFFICIENT EVIDENCE"
+    )
