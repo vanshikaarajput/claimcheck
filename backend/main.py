@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from schemas import ClaimRequest, ClaimResponse
 from retrieval import search_wikipedia
 from news import search_news
-from verification import analyze_evidence
+from llm_analyzer import analyze_with_llm
 
 
 app = FastAPI()
@@ -19,7 +19,7 @@ async def root():
 @app.post("/verify", response_model=ClaimResponse)
 async def verify_claim(request: ClaimRequest):
 
-    # Start both evidence retrieval tasks in parallel
+    # Retrieve evidence from multiple sources in parallel
     wikipedia_task = search_wikipedia(request.claim)
     news_task = search_news(request.claim)
 
@@ -28,11 +28,11 @@ async def verify_claim(request: ClaimRequest):
         news_task
     )
 
-    # Combine evidence from all sources
+    # Combine all retrieved evidence
     all_evidence = wikipedia_evidence + news_evidence
 
-    # Analyze the collected evidence
-    verdict = analyze_evidence(
+    # Ask the LLM to analyze the evidence
+    analysis = analyze_with_llm(
         request.claim,
         all_evidence
     )
@@ -40,5 +40,8 @@ async def verify_claim(request: ClaimRequest):
     return ClaimResponse(
         claim=request.claim,
         evidence=all_evidence,
-        verdict=verdict
+        verdict=analysis["verdict"],
+        confidence=analysis["confidence"],
+        reasoning=analysis["reasoning"],
+        supporting_sources=analysis["supporting_sources"]
     )
