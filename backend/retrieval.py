@@ -1,5 +1,5 @@
+from cleaner import clean_text
 import httpx
-
 from evidence import Evidence
 
 
@@ -49,7 +49,7 @@ async def search_wikipedia(claim: str) -> list[Evidence]:
                 source="Wikipedia",
                 title=title,
                 url=f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}",
-                content=result.get("snippet", ""),
+                content=clean_text(result.get("snippet", "")),
                 published_date=None
             )
         )

@@ -1,36 +1,44 @@
+import asyncio
+
 from fastapi import FastAPI
+
 from schemas import ClaimRequest, ClaimResponse
 from retrieval import search_wikipedia
+from news import search_news
+from verification import analyze_evidence
 
 
-app = FastAPI(
-    title="ClaimCheck API",
-    description="AI-powered factual claim verification system",
-    version="1.0.0"
-)
+app = FastAPI()
 
 
 @app.get("/")
-def root():
-    return {
-        "message": "ClaimCheck API is running!"
-    }
-
-
-@app.get("/health")
-def health_check():
-    return {
-        "status": "healthy"
-    }
+async def root():
+    return {"status": "healthy"}
 
 
 @app.post("/verify", response_model=ClaimResponse)
 async def verify_claim(request: ClaimRequest):
 
-    evidence = await search_wikipedia(request.claim)
+    # Start both evidence retrieval tasks in parallel
+    wikipedia_task = search_wikipedia(request.claim)
+    news_task = search_news(request.claim)
+
+    wikipedia_evidence, news_evidence = await asyncio.gather(
+        wikipedia_task,
+        news_task
+    )
+
+    # Combine evidence from all sources
+    all_evidence = wikipedia_evidence + news_evidence
+
+    # Analyze the collected evidence
+    verdict = analyze_evidence(
+        request.claim,
+        all_evidence
+    )
 
     return ClaimResponse(
         claim=request.claim,
-        evidence=evidence,
-        verdict="INSUFFICIENT EVIDENCE"
+        evidence=all_evidence,
+        verdict=verdict
     )
