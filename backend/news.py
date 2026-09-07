@@ -5,7 +5,10 @@ from urllib.parse import quote
 from evidence import Evidence
 
 
-GOOGLE_NEWS_URL = "https://news.google.com/rss/search?q={}"
+GOOGLE_NEWS_URL = (
+    "https://news.google.com/rss/search"
+    "?q={}&hl=en-IN&gl=IN&ceid=IN:en"
+)
 
 
 async def search_news(claim: str) -> list[Evidence]:
@@ -13,28 +16,34 @@ async def search_news(claim: str) -> list[Evidence]:
     url = GOOGLE_NEWS_URL.format(quote(claim))
 
     try:
+
         async with httpx.AsyncClient(
-            timeout=15.0,
+            timeout=20.0,
             headers={
-                "User-Agent": "ClaimCheck/1.0"
+                "User-Agent": "Mozilla/5.0"
             }
         ) as client:
 
             response = await client.get(url)
+
             response.raise_for_status()
 
     except httpx.TimeoutException:
+
         print("Google News request timed out.")
         return []
 
     except httpx.HTTPError as error:
+
         print(f"Google News request failed: {error}")
         return []
 
     try:
+
         root = ET.fromstring(response.text)
 
     except ET.ParseError:
+
         print("Google News returned invalid XML.")
         return []
 
