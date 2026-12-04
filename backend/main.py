@@ -312,14 +312,14 @@ def count_independent_sources(decisive_evidence: list) -> int:
 
     return len({unit["family"] for unit in dedupe_units(units)})
 
-
 def is_sufficient(units: list[dict]) -> bool:
     """
-    Is a set of decisive statements strong enough to carry a verdict?
-
-    Needs at least one rule-based DIRECT/STRONG statement, or at least two
-    distinct LLM-judged statements. A single LLM judgement never decides.
+    A decisive rule-based statement is sufficient.
+    LLM-based evidence requires at least two decisive
+    statements before it can determine a verdict.
     """
+    if not units:
+        return False
 
     if any(
         unit["method"] == "rule"
@@ -328,12 +328,15 @@ def is_sufficient(units: list[dict]) -> bool:
     ):
         return True
 
-    return sum(
-        1 for unit in units
+    llm_units = [
+        unit for unit in units
         if unit["method"] == "llm"
-    ) >= 2
+        and unit["strength"] in DECISIVE_STRENGTHS
+    ]
 
-# ============================================================
+    return len(llm_units) >= 2
+
+
 # CONFIDENCE
 # ============================================================
 

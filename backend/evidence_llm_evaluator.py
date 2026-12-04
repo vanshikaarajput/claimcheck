@@ -1,4 +1,4 @@
-"""
+﻿"""
 Evidence evaluator for ClaimCheck.
 
 Every evidence sentence is classified against a claim as SUPPORT, CONTRADICT or
@@ -132,7 +132,7 @@ def normalize_text(text: str) -> str:
     Normalise text for deterministic checks.
 
     Lower-cases, fixes common typos (celcius) and rewrites temperature units
-    to a single form: "100 °C", "100 degrees Celsius", "100 degree celcius"
+    to a single form: "100 Â°C", "100 degrees Celsius", "100 degree celcius"
     all become "100 celsius".
     """
 
@@ -863,7 +863,7 @@ def _subject_ok(
     Is this clause about the claim's subject?
 
     The subject must appear in the clause. A clause with an elliptical
-    subject ("... and boils at 100 °C") inherits it from the sentence, but
+    subject ("... and boils at 100 Â°C") inherits it from the sentence, but
     only when nothing else sits in front of the property word.
     """
 
@@ -1333,11 +1333,8 @@ def contains_counterexample_to_universal(
     sentence: str
 ) -> bool:
     """
-    Detect an explicit counterexample to a universal claim with an exact
-    quantity.
-
-        Claim:    All humans need exactly 8 hours of sleep.
-        Evidence: Some adults function well with less than 8 hours of sleep.
+    Detect explicit counterexamples to universal claims,
+    including categorical chromosome-composition claims.
     """
 
     if not has_universal_scope(claim):
@@ -1345,6 +1342,74 @@ def contains_counterexample_to_universal(
 
     claim_text = normalize_text(claim)
     sentence_text = normalize_text(sentence)
+
+    # --------------------------------------------------
+    # CATEGORICAL CHROMOSOME COUNTEREXAMPLES
+    # --------------------------------------------------
+
+    chromosome_claim = re.search(
+        r"\b(?:all|every|each)\s+"
+        r"(?P<group>(?:human\s+)?(?:males?|females?))\s+"
+        r"(?:have|has|carry)\s+"
+        r"(?P<karyotype>xx|xy|xxy|xxx|x0|xo)\s+"
+        r"chromosomes?\b",
+        claim_text,
+    )
+
+    if chromosome_claim:
+
+        group = chromosome_claim.group("group")
+        claimed_karyotype = chromosome_claim.group("karyotype")
+
+        group_match = re.search(
+            r"\b(?:males?|females?)\b",
+            group,
+        )
+
+        if group_match:
+
+            subject = group_match.group(0).rstrip("s")
+
+            evidence_subject = re.search(
+                rf"\b{subject}s?\b",
+                sentence_text,
+            )
+
+            if evidence_subject:
+
+                nearby_text = sentence_text[
+                    evidence_subject.end():
+                    evidence_subject.end() + 180
+                ]
+
+                evidence_karyotypes = set(
+                    re.findall(
+                        r"\b(?:xxy|xxx|xx|xy|x0|xo)\b",
+                        nearby_text,
+                    )
+                )
+
+                if re.search(
+                    r"\bone x and one y\b",
+                    nearby_text,
+                ):
+                    evidence_karyotypes.add("xy")
+
+                if re.search(
+                    r"\btwo x\b",
+                    nearby_text,
+                ):
+                    evidence_karyotypes.add("xx")
+
+                if any(
+                    value != claimed_karyotype
+                    for value in evidence_karyotypes
+                ):
+                    return True
+
+    # --------------------------------------------------
+    # EXISTING NUMERICAL COUNTEREXAMPLE LOGIC
+    # --------------------------------------------------
 
     if not _EXACT_RE.search(claim_text):
         return False
@@ -1380,7 +1445,6 @@ def contains_counterexample_to_universal(
         return True
 
     return False
-
 
 # ============================================================
 # BOOLEAN WRAPPERS (kept for compatibility)
@@ -1549,6 +1613,67 @@ def is_sentence_relevant(claim: str, sentence: str) -> bool:
 
     return hits >= required_terms(len(terms))
 
+# ============================================================
+# TAXONOMIC / CLASS INCLUSION
+# ============================================================
+
+_SIMPLE_CLASS_CLAIM_RE = re.compile(
+    r"^\s*(?P<subject>[a-z][a-z-]*)\s+"
+    r"(?:are|is)\s+(?:a|an\s+)?"
+    r"(?P<class>[a-z][a-z-]*)\s*[.!?]*$"
+)
+
+
+def taxonomic_inclusion_support(claim: str, sentence: str) -> dict | None:
+    """
+    Recognise simple classification claims when evidence establishes
+    that the claimed subject belongs to the stated class.
+    """
+
+    claim_n = normalize_text(claim)
+    sentence_n = normalize_text(sentence)
+
+    match = _SIMPLE_CLASS_CLAIM_RE.fullmatch(claim_n)
+
+    if not match:
+        return None
+
+    subject = match.group("subject")
+    class_name = match.group("class")
+
+    if not _has_term(sentence_n, subject):
+        return None
+
+    if not _has_term(sentence_n, class_name):
+        return None
+
+    direct_relation = re.search(
+        rf"\b{re.escape(subject)}\b.{{0,100}}"
+        rf"\b(?:are|is|classified as|considered|known as)\b.{{0,80}}"
+        rf"\b{re.escape(class_name)}\b",
+        sentence_n,
+    )
+
+    inclusion_relation = re.search(
+        rf"\b{re.escape(class_name)}\b.{{0,220}}"
+        rf"\b(?:group|class|order|family|category|type)\b.{{0,100}}"
+        rf"\b(?:include|includes|including|comprise|comprises)\b.{{0,100}}"
+        rf"\b{re.escape(subject)}\b",
+        sentence_n,
+    )
+
+    if direct_relation or inclusion_relation:
+        return _result(
+            "SUPPORT",
+            "STRONG",
+            (
+                f"The evidence establishes that {subject} belongs "
+                f"to the class {class_name}."
+            ),
+            tag="taxonomic_inclusion",
+        )
+
+    return None
 
 # ============================================================
 # DETERMINISTIC EVALUATION
@@ -1571,6 +1696,11 @@ def deterministic_evaluation(claim: str, sentence: str) -> dict | None:
         )
 
     claim_info = analyze_claim(claim)
+
+    taxonomy = taxonomic_inclusion_support(claim, sentence)
+
+    if taxonomy is not None:
+        return taxonomy
 
     # Different populations / times of day: not comparable.
     if are_conditions_conflicting(claim, sentence):
@@ -1964,3 +2094,4 @@ def evaluate_sentences(
         })
 
     return results
+
